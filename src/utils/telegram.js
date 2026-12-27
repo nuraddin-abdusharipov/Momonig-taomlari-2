@@ -3,7 +3,8 @@ const getWebApp = () =>
 
 export const ADMIN_ID = String(import.meta.env.VITE_ADMIN_ID || '').trim();
 
-const USER_CACHE_KEY = 'momoning_tg_user_v1';
+const USER_CACHE_KEY = 'momoning_tg_user_v2';
+const NAME_PREFIX = 'MOMONING_TG_USER:';
 
 const GUEST_USER = {
   id: null,
@@ -14,16 +15,6 @@ const GUEST_USER = {
   photo_url: '',
   isGuest: true,
 };
-
-function isTelegramContext() {
-  const tg = getWebApp();
-  if (!tg) return false;
-  return Boolean(
-    tg.initData ||
-      tg.initDataUnsafe?.user?.id != null ||
-      tg.platform && tg.platform !== 'unknown',
-  );
-}
 
 function safeDecode(value) {
   try {
@@ -70,25 +61,56 @@ function parseUserFromString(raw) {
   return null;
 }
 
-function readCachedTelegramUser() {
-  if (typeof window === 'undefined' || !isTelegramContext()) return null;
-  try {
-    const raw = window.sessionStorage?.getItem(USER_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed && parsed.id != null && parsed.isGuest === false) {
-      return parsed;
-    }
-    return null;
-  } catch {
-    return null;
-  }
+function isValidRealUser(user) {
+  return Boolean(
+    user &&
+      user.isGuest === false &&
+      user.id != null &&
+      String(user.id).trim() !== '' &&
+      Number(user.id) !== 0,
+  );
 }
 
-function writeCachedTelegramUser(user) {
-  if (typeof window === 'undefined' || !user || user.isGuest || user.id == null) return;
+function readCachedUser() {
+  if (typeof window === 'undefined') return null;
+
   try {
-    window.sessionStorage?.setItem(USER_CACHE_KEY, JSON.stringify(user));
+    const fromSession = window.sessionStorage?.getItem(USER_CACHE_KEY);
+    if (fromSession) {
+      const parsed = JSON.parse(fromSession);
+      if (isValidRealUser(parsed)) return parsed;
+    }
+  } catch {
+    // ignore
+  }
+
+  try {
+    const winName = String(window.name || '');
+    if (winName.startsWith(NAME_PREFIX)) {
+      const parsed = JSON.parse(winName.slice(NAME_PREFIX.length));
+      if (isValidRealUser(parsed)) return parsed;
+    }
+  } catch {
+    // ignore
+  }
+
+  return null;
+}
+
+function writeCachedUser(user) {
+  if (typeof window === 'undefined' || !isValidRealUser(user)) return;
+
+  const serialized = JSON.stringify(user);
+  try {
+    window.sessionStorage?.setItem(USER_CACHE_KEY, serialized);
+  } catch {
+    // ignore
+  }
+
+  try {
+    if (getWebApp()) {
+      window.name = `${NAME_PREFIX}${serialized}`;
+    }
   } catch {
     // ignore
   }
@@ -129,13 +151,17 @@ export function getTelegramUser({ allowGuestFallback = true } = {}) {
       photo_url: String(parsedUser.photo_url || '').trim(),
       isGuest: false,
     };
-    writeCachedTelegramUser(user);
-    return user;
+
+    if (isValidRealUser(user)) {
+      writeCachedUser(user);
+      return user;
+    }
   }
 
-  const cachedUser = readCachedTelegramUser();
-  if (cachedUser) {
-    return cachedUser;
+  // Telegram WebApp ichida reload bo'lganda initData vaqtincha bo'sh kelsa keshni ishlatamiz
+  if (tg) {
+    const cached = readCachedUser();
+    if (cached) return cached;
   }
 
   return allowGuestFallback ? { ...GUEST_USER } : null;
