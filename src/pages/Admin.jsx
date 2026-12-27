@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { collection, orderBy, onSnapshot, query } from 'firebase/firestore';
+import { ArrowLeft } from 'lucide-react';
 import { db } from '../utils/firebase';
 import { buildMonthlyStats } from '../utils/stats';
 import RevenueChart from '../components/RevenueChart';
@@ -46,6 +47,9 @@ export default function Admin() {
 
   return (
     <div className="page fade-in">
+      <button type="button" className="btn-back" onClick={() => navigate('/profile')}>
+        <ArrowLeft size={18} /> Orqaga
+      </button>
       <h2>Admin panel</h2>
       {error && <div className="info-box error-box">{error}</div>}
       <div className="stats-kpi-grid">
