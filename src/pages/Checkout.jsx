@@ -31,9 +31,16 @@ export default function Checkout({ cart = [], user, clearCart }) {
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (!cart.length) return navigate('/cart', { replace: true });
-    if (!user?.id) return window.alert('Telegram foydalanuvchisi aniqlanmadi.');
-    if (!name.trim() || phone.replace(/\D/g, '').length < 9) return window.alert('Ism-familiya va telefon raqamingizni to‘liq kiriting.');
-    if (type === 'delivery' && !coords) return window.alert('Yetkazib berish uchun xaritadan manzilni belgilang.');
+    if (!db) return window.alert('Firebase ulanmagan. Netlify’dagi VITE_FIREBASE_* sozlamalarini tekshiring.');
+    if (user?.isGuest || !user?.id) {
+      return window.alert('Buyurtma berish uchun ilovani @Momoning_Taomlari2_Bot orqali oching.');
+    }
+    if (!name.trim() || phone.replace(/\D/g, '').length < 9) {
+      return window.alert('Ism-familiya va telefon raqamingizni to‘liq kiriting.');
+    }
+    if (type === 'delivery' && !coords) {
+      return window.alert('Yetkazib berish uchun xaritadan manzilni belgilang.');
+    }
     if (cart.some((item) => !Number.isFinite(Number(item.price)) || Number(item.price) <= 0 || Number(item.qty) <= 0)) {
       return window.alert('Savatchada narxi yoki miqdori noto‘g‘ri taom bor. Menyudan qayta tanlang.');
     }
@@ -49,7 +56,14 @@ export default function Checkout({ cart = [], user, clearCart }) {
       });
 
       const orderId = `${user.id}-${String(sequence).padStart(4, '0')}`;
-      const items = cart.map(({ id, name: itemName, price, qty, image }) => ({ id, name: itemName, price: Number(price), qty: Number(qty), image: image || '' }));
+      const items = cart.map(({ id, name: itemName, price, qty, image }) => ({
+        id,
+        name: itemName,
+        price: Number(price),
+        qty: Number(qty),
+        image: image || '',
+      }));
+
       const orderData = {
         orderId,
         userId: String(user.id),
@@ -67,9 +81,18 @@ export default function Checkout({ cart = [], user, clearCart }) {
       };
 
       await setDoc(doc(db, 'orders', orderId), orderData);
-      const lines = items.map((item) => `• ${item.name} x${item.qty} — ${(item.price * item.qty).toLocaleString()} so‘m`).join('\n');
-      const message = `✅ <b>Buyurtmangiz qabul qilindi!</b>\n\n🆔 Buyurtma ID: <b>${orderId}</b>\n📦 Turi: ${type === 'delivery' ? 'Yetkazib berish' : 'Olib ketish'}\n📌 Status: <b>Yangi</b>\n\n${lines}\n\n💰 Jami: <b>${total.toLocaleString()} so‘m</b>`;
-      // Xabar yuborilmasa ham Firestore'dagi buyurtma saqlangan bo'ladi.
+
+      const lines = items
+        .map((item) => `• ${item.name} x${item.qty} — ${(item.price * item.qty).toLocaleString()} so‘m`)
+        .join('\n');
+      const message =
+        `✅ <b>Buyurtmangiz qabul qilindi!</b>\n\n` +
+        `🆔 Buyurtma ID: <b>${orderId}</b>\n` +
+        `📦 Turi: ${type === 'delivery' ? 'Yetkazib berish' : 'Olib ketish'}\n` +
+        `📌 Status: <b>Yangi</b>\n\n` +
+        `${lines}\n\n` +
+        `💰 Jami: <b>${total.toLocaleString()} so‘m</b>`;
+
       await sendTelegramMessage(user.id, message);
       clearCart?.();
       navigate(`/orders/${encodeURIComponent(orderId)}`, { replace: true });
@@ -82,35 +105,84 @@ export default function Checkout({ cart = [], user, clearCart }) {
   };
 
   if (!cart.length) {
-    return <div className="page"><h2>Savatcha bo‘sh</h2><button className="btn-primary" onClick={() => navigate('/')}>Menyuga qaytish</button></div>;
+    return (
+      <div className="page">
+        <h2>Savatcha bo‘sh</h2>
+        <button className="btn-primary" onClick={() => navigate('/')}>
+          Menyuga qaytish
+        </button>
+      </div>
+    );
   }
 
   return (
     <div className="page fade-in">
       <h2>Rasmiylashtirish</h2>
+      {user?.isGuest && (
+        <div className="info-box" style={{ marginBottom: 12 }}>
+          Test rejimi: buyurtmani bazaga yuborish uchun @Momoning_Taomlari2_Bot orqali kiring.
+        </div>
+      )}
       <div className="segment-switch">
-        <button type="button" className={type === 'pickup' ? 'active' : ''} onClick={() => setType('pickup')}>Olib ketish</button>
-        <button type="button" className={type === 'delivery' ? 'active' : ''} onClick={() => setType('delivery')}>Yetkazib berish</button>
+        <button type="button" className={type === 'pickup' ? 'active' : ''} onClick={() => setType('pickup')}>
+          Olib ketish
+        </button>
+        <button type="button" className={type === 'delivery' ? 'active' : ''} onClick={() => setType('delivery')}>
+          Yetkazib berish
+        </button>
       </div>
       <form onSubmit={handleSubmit} className="checkout-form">
         {type === 'pickup' ? (
-          <div className="info-box"><Clock size={18} /><span>Buyurtma taxminan 30 minutda tayyor bo‘ladi.</span></div>
+          <div className="info-box">
+            <Clock size={18} />
+            <span>Buyurtma taxminan 30 minutda tayyor bo‘ladi.</span>
+          </div>
         ) : (
           <div className="delivery-box">
-            <button type="button" className="btn-outline" onClick={locateMe}><Navigation size={16} /> Turgan joyimni belgilash</button>
+            <button type="button" className="btn-outline" onClick={locateMe}>
+              <Navigation size={16} /> Turgan joyimni belgilash
+            </button>
             <MapPicker coords={coords} setCoords={setCoords} />
-            {coords && <p className="distance-info"><MapPin size={15} /> Choyxonadan masofa: <strong>{distanceKm} km</strong></p>}
+            {coords && (
+              <p className="distance-info">
+                <MapPin size={15} /> Choyxonadan masofa: <strong>{distanceKm} km</strong>
+              </p>
+            )}
             <p className="delivery-warning">Yetkazib berish narxi taksi bilan alohida kelishiladi.</p>
           </div>
         )}
         <label htmlFor="customer-name">Ism va familiya</label>
-        <input id="customer-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Masalan: Ali Valiyev" required />
+        <input
+          id="customer-name"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="Masalan: Ali Valiyev"
+          required
+        />
         <label htmlFor="customer-phone">Telefon raqam</label>
-        <input id="customer-phone" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+998 90 123 45 67" required />
+        <input
+          id="customer-phone"
+          type="tel"
+          value={phone}
+          onChange={(event) => setPhone(event.target.value)}
+          placeholder="+998 90 123 45 67"
+          required
+        />
         <label htmlFor="order-comment">Qo‘shimcha izoh</label>
-        <textarea id="order-comment" rows="3" value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Qo‘shimcha istaklaringiz..." />
-        <div className="summary-row"><span>To‘lov summasi:</span><strong>{total.toLocaleString()} so‘m</strong></div>
-        <button type="submit" className="btn-primary" disabled={loading}>{loading ? 'Yuborilmoqda...' : 'Buyurtma berish'}</button>
+        <textarea
+          id="order-comment"
+          rows="3"
+          value={comment}
+          onChange={(event) => setComment(event.target.value)}
+          placeholder="Qo‘shimcha istaklaringiz..."
+        />
+        <div className="summary-row">
+          <span>To‘lov summasi:</span>
+          <strong>{total.toLocaleString()} so‘m</strong>
+        </div>
+        <button type="submit" className="btn-primary" disabled={loading || user?.isGuest}>
+          {loading ? 'Yuborilmoqda...' : user?.isGuest ? 'Telegram orqali buyurtma bering' : 'Buyurtma berish'}
+        </button>
       </form>
     </div>
   );

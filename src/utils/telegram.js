@@ -14,7 +14,7 @@ export function initTelegramApp() {
   return tg;
 }
 
-export function getTelegramUser({ allowDevFallback = true } = {}) {
+export function getTelegramUser({ allowGuestFallback = true } = {}) {
   const tgUser = getWebApp()?.initDataUnsafe?.user;
   if (tgUser && tgUser.id != null) {
     return {
@@ -24,13 +24,22 @@ export function getTelegramUser({ allowDevFallback = true } = {}) {
       username: tgUser.username || '',
       language_code: tgUser.language_code || 'uz',
       photo_url: tgUser.photo_url || '',
-      isFallback: false,
+      isGuest: false,
     };
   }
 
-  if (allowDevFallback && import.meta.env.DEV) {
-    return { id: 0, first_name: 'Test', last_name: 'User', username: 'dev_user', language_code: 'uz', photo_url: '', isFallback: true };
+  if (allowGuestFallback) {
+    return {
+      id: null,
+      first_name: 'Test Foydalanuvchi',
+      last_name: '',
+      username: 'guest_preview',
+      language_code: 'uz',
+      photo_url: '',
+      isGuest: true,
+    };
   }
+
   return null;
 }
 
@@ -48,7 +57,11 @@ export function getTelegramInitData() {
 }
 
 export function closeTelegramApp() {
-  try { getWebApp()?.close?.(); } catch (error) { console.warn(error); }
+  try {
+    getWebApp()?.close?.();
+  } catch (error) {
+    console.warn(error);
+  }
 }
 
 export function showTelegramAlert(message) {
@@ -57,8 +70,6 @@ export function showTelegramAlert(message) {
   else if (typeof window !== 'undefined') window.alert(String(message));
 }
 
-// Bot token hech qachon VITE_ orqali frontendga joylanmasligi kerak.
-// Backend endpoint VITE_TELEGRAM_API_URL orqali beriladi va initData serverda tekshirilishi shart.
 export async function sendTelegramMessage(chatId, message, extra = {}) {
   const endpoint = String(import.meta.env.VITE_TELEGRAM_API_URL || '').trim();
   if (!endpoint || !chatId) {
@@ -70,7 +81,12 @@ export async function sendTelegramMessage(chatId, message, extra = {}) {
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chatId: String(chatId), text: String(message), ...extra, initData: getTelegramInitData() }),
+      body: JSON.stringify({
+        chatId: String(chatId),
+        text: String(message),
+        ...extra,
+        initData: getTelegramInitData(),
+      }),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data.ok === false) throw new Error(data.error || `HTTP ${response.status}`);

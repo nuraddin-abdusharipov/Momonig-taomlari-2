@@ -29,34 +29,14 @@ class AppErrorBoundary extends Component {
         <main className="page">
           <h2>Ilovada xatolik yuz berdi</h2>
           <p className="muted">Sahifani yangilab ko‘ring. Muammo davom etsa, administratorga murojaat qiling.</p>
-          {import.meta.env.DEV && <pre className="error-details">{String(this.state.error?.stack || this.state.error)}</pre>}
+          {import.meta.env.DEV && (
+            <pre className="error-details">{String(this.state.error?.stack || this.state.error)}</pre>
+          )}
         </main>
       );
     }
     return this.props.children;
   }
-}
-
-function TelegramGate({ children }) {
-  const [user, setUser] = useState(null);
-  const [checked, setChecked] = useState(false);
-
-  useEffect(() => {
-    initTelegramApp();
-    setUser(getTelegramUser({ allowDevFallback: true }));
-    setChecked(true);
-  }, []);
-
-  if (!checked) return <div className="page">Yuklanmoqda...</div>;
-  if (!user?.id) {
-    return (
-      <main className="page empty-state">
-        <h2>Telegram foydalanuvchisi aniqlanmadi</h2>
-        <p>Ilovani @Momoning_Taomlari2_Bot orqali oching.</p>
-      </main>
-    );
-  }
-  return children(user);
 }
 
 function AppContent({ user }) {
@@ -71,8 +51,8 @@ function AppContent({ user }) {
   });
 
   const isAdmin = useMemo(
-    () => Boolean(ADMIN_ID) && String(user.id) === ADMIN_ID,
-    [user.id],
+    () => Boolean(ADMIN_ID) && user?.id != null && String(user.id) === ADMIN_ID,
+    [user?.id],
   );
 
   useEffect(() => {
@@ -86,27 +66,42 @@ function AppContent({ user }) {
   const addToCart = (product) => {
     setCart((current) => {
       const existing = current.find((item) => item.id === product.id);
-      if (existing) return current.map((item) => item.id === product.id ? { ...item, qty: item.qty + 1 } : item);
+      if (existing) {
+        return current.map((item) => (item.id === product.id ? { ...item, qty: item.qty + 1 } : item));
+      }
       return [...current, { ...product, qty: 1 }];
     });
   };
 
   const updateQty = (id, delta) => {
-    setCart((current) => current
-      .map((item) => item.id === id ? { ...item, qty: Math.max(0, Number(item.qty || 0) + delta) } : item)
-      .filter((item) => item.qty > 0));
+    setCart((current) =>
+      current
+        .map((item) => (item.id === id ? { ...item, qty: Math.max(0, Number(item.qty || 0) + delta) } : item))
+        .filter((item) => item.qty > 0),
+    );
   };
 
   const removeFromCart = (id) => setCart((current) => current.filter((item) => item.id !== id));
   const clearCart = () => setCart([]);
   const totalCount = cart.reduce((sum, item) => sum + Number(item.qty || 0), 0);
-  const hideNav = ['/checkout'].includes(location.pathname) || location.pathname.startsWith('/orders/') || location.pathname.startsWith('/admin');
+  const hideNav =
+    ['/checkout'].includes(location.pathname) ||
+    location.pathname.startsWith('/orders/') ||
+    location.pathname.startsWith('/admin');
 
   return (
     <div className="App">
+      {user?.isGuest && (
+        <div className="info-box" style={{ margin: '12px 16px 0' }}>
+          Test rejimi: menyu va savat ishlaydi. Buyurtma va tarix uchun @Momoning_Taomlari2_Bot orqali kiring.
+        </div>
+      )}
       <Routes>
         <Route path="/" element={<Home cart={cart} addToCart={addToCart} updateQty={updateQty} />} />
-        <Route path="/cart" element={<Cart cart={cart} updateQty={updateQty} removeFromCart={removeFromCart} clearCart={clearCart} />} />
+        <Route
+          path="/cart"
+          element={<Cart cart={cart} updateQty={updateQty} removeFromCart={removeFromCart} clearCart={clearCart} />}
+        />
         <Route path="/checkout" element={<Checkout cart={cart} user={user} clearCart={clearCart} />} />
         <Route path="/my-orders" element={<MyOrders user={user} />} />
         <Route path="/orders/:orderId" element={<OrderDetail user={user} />} />
@@ -121,11 +116,27 @@ function AppContent({ user }) {
 }
 
 export default function App() {
+  const [user, setUser] = useState(() => {
+    initTelegramApp();
+    return getTelegramUser({ allowGuestFallback: true }) || {
+      id: null,
+      first_name: 'Test Foydalanuvchi',
+      last_name: '',
+      username: 'guest_preview',
+      language_code: 'uz',
+      photo_url: '',
+      isGuest: true,
+    };
+  });
+
+  useEffect(() => {
+    const tgUser = getTelegramUser({ allowGuestFallback: true });
+    if (tgUser) setUser(tgUser);
+  }, []);
+
   return (
     <AppErrorBoundary>
-      <TelegramGate>
-        {(user) => <AppContent user={user} />}
-      </TelegramGate>
+      <AppContent user={user} />
     </AppErrorBoundary>
   );
 }
