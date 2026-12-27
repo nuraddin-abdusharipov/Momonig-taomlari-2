@@ -7,7 +7,7 @@ export async function handler(event) {
     };
   }
 
-  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  const botToken = process.env.TELEGRAM_BOT_TOKEN || process.env.VITE_TELEGRAM_BOT_TOKEN;
   if (!botToken) {
     return {
       statusCode: 500,
