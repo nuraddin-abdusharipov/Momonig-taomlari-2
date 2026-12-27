@@ -117,18 +117,21 @@ export default function AdminOrderDetail() {
           )
           .join('\n');
 
-        const statusMessage =
-          `🔔 <b>Buyurtmangiz holati yangilandi!</b>\n` +
-          `${statusNote}\n\n` +
-          `🆔 Buyurtma ID: <b>${order.orderId || docId}</b>\n` +
-          `📦 Turi: ${order.type === 'delivery' ? 'Yetkazib berish' : 'Olib ketish'}\n` +
-          `📌 Status: <b>${nextStatus}</b>` +
-          (lines ? `\n\n${lines}` : '') +
-          `\n\n💰 Jami: <b>${Number(order.total || 0).toLocaleString()} so‘m</b>`;
-
         const targetOrderId = order.orderId || docId;
         const shouldAttachButton =
           nextStatus === 'Yetkazilyapti' || nextStatus === 'Olib ketish mumkin';
+        const statusMessage =
+          `🔔 <b>Buyurtmangiz holati yangilandi!</b>\n` +
+          `${statusNote}\n\n` +
+          `🆔 Buyurtma ID: <b>${targetOrderId}</b>\n` +
+          `📦 Turi: ${order.type === 'delivery' ? 'Yetkazib berish' : 'Olib ketish'}\n` +
+          `📌 Status: <b>${nextStatus}</b>` +
+          (lines ? `\n\n${lines}` : '') +
+          `\n\n💰 Jami: <b>${Number(order.total || 0).toLocaleString()} so‘m</b>` +
+          (shouldAttachButton
+            ? `\n\n👇 Buyurtmangiz yetib kelganda, pastdagi tugmani bosib ilovani oching va <b>“Buyurtmani oldim”</b> tugmasini bosing.`
+            : '');
+
         const orderUrl = `${window.location.origin}/orders/${encodeURIComponent(targetOrderId)}`;
         const extra = shouldAttachButton
           ? {
