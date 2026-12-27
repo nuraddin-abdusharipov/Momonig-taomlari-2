@@ -10,16 +10,14 @@ const FILTERS = ['Barchasi', 'Yangi', 'Tayyorlanmoqda', 'Yetkazilyapti', 'Olib k
 export default function Admin() {
   const [orders, setOrders] = useState([]);
   const [filter, setFilter] = useState('Barchasi');
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(
+    db ? '' : 'Firebase ulanmagan. Netlify’dagi VITE_FIREBASE_* o‘zgaruvchilarini tekshiring.',
+  );
+  const [loading, setLoading] = useState(Boolean(db));
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (!db) {
-      setError('Firebase ulanmagan. Netlify’dagi VITE_FIREBASE_* o‘zgaruvchilarini tekshiring.');
-      setLoading(false);
-      return undefined;
-    }
+    if (!db) return undefined;
 
     const ordersQuery = query(collection(db, 'orders'), orderBy('createdAt', 'desc'));
     return onSnapshot(

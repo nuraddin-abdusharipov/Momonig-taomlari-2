@@ -5,21 +5,12 @@ import { db } from '../utils/firebase';
 
 export default function MyOrders({ user }) {
   const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(Boolean(db && user?.id));
+  const [error, setError] = useState(db ? '' : 'Firebase ulanmagan.');
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (!db) {
-      setError('Firebase ulanmagan.');
-      setLoading(false);
-      return undefined;
-    }
-    if (!user?.id) {
-      setOrders([]);
-      setLoading(false);
-      return undefined;
-    }
+    if (!db || !user?.id) return undefined;
 
     const ordersQuery = query(collection(db, 'orders'), where('userId', '==', String(user.id)));
     return onSnapshot(

@@ -38,6 +38,7 @@ export default function Home({ cart, addToCart, updateQty }) {
       <div className="menu-grid">
         {filtered.map((item) => {
           const qty = getQty(item.id);
+          const hasPrice = Number(item.price) > 0;
           return (
             <div key={item.id} className="food-card slide-up">
               <img src={item.image} alt={item.name} />
@@ -45,8 +46,14 @@ export default function Home({ cart, addToCart, updateQty }) {
                 <h3>{item.name}</h3>
                 <p className="food-desc">{item.desc}</p>
                 <div className="food-bottom">
-                  <span className="price">{item.price.toLocaleString()} so‘m</span>
-                  {qty === 0 ? (
+                  <span className="price">
+                    {hasPrice ? `${item.price.toLocaleString()} so‘m` : 'Narxi ko‘rsatilmagan'}
+                  </span>
+                  {!hasPrice ? (
+                    <button className="btn-add" disabled>
+                      Tez kunda
+                    </button>
+                  ) : qty === 0 ? (
                     <button className="btn-add" onClick={() => addToCart(item)}>
                       <Plus size={16} /> Qo‘shish
                     </button>

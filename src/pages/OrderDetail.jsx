@@ -8,16 +8,11 @@ export default function OrderDetail({ user }) {
   const { orderId } = useParams();
   const navigate = useNavigate();
   const [order, setOrder] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(Boolean(db && orderId));
+  const [error, setError] = useState(db ? '' : 'Firebase ulanmagan.');
 
   useEffect(() => {
-    if (!orderId) return undefined;
-    if (!db) {
-      setError('Firebase ulanmagan.');
-      setLoading(false);
-      return undefined;
-    }
+    if (!orderId || !db) return undefined;
 
     let unsubscribe = () => {};
     let cancelled = false;

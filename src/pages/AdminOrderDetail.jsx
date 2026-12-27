@@ -11,17 +11,12 @@ export default function AdminOrderDetail() {
   const navigate = useNavigate();
   const [order, setOrder] = useState(null);
   const [docId, setDocId] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(db && orderId));
   const [updating, setUpdating] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(db ? '' : 'Firebase ulanmagan.');
 
   useEffect(() => {
-    if (!orderId) return undefined;
-    if (!db) {
-      setError('Firebase ulanmagan.');
-      setLoading(false);
-      return undefined;
-    }
+    if (!orderId || !db) return undefined;
 
     let unsubscribe = () => {};
     let cancelled = false;
