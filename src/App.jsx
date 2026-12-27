@@ -23,15 +23,19 @@ class AppErrorBoundary extends Component {
     return { error };
   }
 
+  componentDidCatch(error) {
+    console.error('AppErrorBoundary:', error);
+  }
+
   render() {
     if (this.state.error) {
       return (
         <main className="page">
           <h2>Ilovada xatolik yuz berdi</h2>
-          <p className="muted">Sahifani yangilab ko‘ring. Muammo davom etsa, administratorga murojaat qiling.</p>
-          {import.meta.env.DEV && (
-            <pre className="error-details">{String(this.state.error?.stack || this.state.error)}</pre>
-          )}
+          <p className="muted">Sahifani yangilab ko‘ring.</p>
+          <pre className="error-details">
+            {String(this.state.error?.message || this.state.error)}
+          </pre>
         </main>
       );
     }
@@ -51,15 +55,15 @@ function AppContent({ user }) {
   });
 
   const isAdmin = useMemo(
-    () => Boolean(ADMIN_ID) && user?.id != null && String(user.id) === ADMIN_ID,
-    [user?.id],
+    () => Boolean(ADMIN_ID) && !user?.isGuest && user?.id != null && String(user.id) === ADMIN_ID,
+    [user?.id, user?.isGuest],
   );
 
   useEffect(() => {
     try {
       localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
-    } catch (error) {
-      console.warn('Savatchani saqlab bo‘lmadi:', error);
+    } catch {
+      // ignore
     }
   }, [cart]);
 
@@ -67,7 +71,9 @@ function AppContent({ user }) {
     setCart((current) => {
       const existing = current.find((item) => item.id === product.id);
       if (existing) {
-        return current.map((item) => (item.id === product.id ? { ...item, qty: item.qty + 1 } : item));
+        return current.map((item) =>
+          item.id === product.id ? { ...item, qty: item.qty + 1 } : item,
+        );
       }
       return [...current, { ...product, qty: 1 }];
     });
@@ -76,16 +82,20 @@ function AppContent({ user }) {
   const updateQty = (id, delta) => {
     setCart((current) =>
       current
-        .map((item) => (item.id === id ? { ...item, qty: Math.max(0, Number(item.qty || 0) + delta) } : item))
+        .map((item) =>
+          item.id === id ? { ...item, qty: Math.max(0, Number(item.qty || 0) + delta) } : item,
+        )
         .filter((item) => item.qty > 0),
     );
   };
 
-  const removeFromCart = (id) => setCart((current) => current.filter((item) => item.id !== id));
+  const removeFromCart = (id) =>
+    setCart((current) => current.filter((item) => item.id !== id));
   const clearCart = () => setCart([]);
   const totalCount = cart.reduce((sum, item) => sum + Number(item.qty || 0), 0);
+
   const hideNav =
-    ['/checkout'].includes(location.pathname) ||
+    location.pathname === '/checkout' ||
     location.pathname.startsWith('/orders/') ||
     location.pathname.startsWith('/admin');
 
@@ -93,21 +103,38 @@ function AppContent({ user }) {
     <div className="App">
       {user?.isGuest && (
         <div className="info-box" style={{ margin: '12px 16px 0' }}>
-          Test rejimi: menyu va savat ishlaydi. Buyurtma va tarix uchun @Momoning_Taomlari2_Bot orqali kiring.
+          Test rejimi: menyu va savat ishlaydi. Buyurtma va tarix uchun @Momoning_Taomlari2_Bot
+          orqali kiring.
         </div>
       )}
       <Routes>
-        <Route path="/" element={<Home cart={cart} addToCart={addToCart} updateQty={updateQty} />} />
+        <Route
+          path="/"
+          element={<Home cart={cart} addToCart={addToCart} updateQty={updateQty} />}
+        />
         <Route
           path="/cart"
-          element={<Cart cart={cart} updateQty={updateQty} removeFromCart={removeFromCart} clearCart={clearCart} />}
+          element={
+            <Cart
+              cart={cart}
+              updateQty={updateQty}
+              removeFromCart={removeFromCart}
+              clearCart={clearCart}
+            />
+          }
         />
-        <Route path="/checkout" element={<Checkout cart={cart} user={user} clearCart={clearCart} />} />
+        <Route
+          path="/checkout"
+          element={<Checkout cart={cart} user={user} clearCart={clearCart} />}
+        />
         <Route path="/my-orders" element={<MyOrders user={user} />} />
         <Route path="/orders/:orderId" element={<OrderDetail user={user} />} />
         <Route path="/profile" element={<Profile user={user} isAdmin={isAdmin} />} />
         <Route path="/admin" element={isAdmin ? <Admin /> : <Navigate to="/" replace />} />
-        <Route path="/admin/orders/:orderId" element={isAdmin ? <AdminOrderDetail /> : <Navigate to="/" replace />} />
+        <Route
+          path="/admin/orders/:orderId"
+          element={isAdmin ? <AdminOrderDetail /> : <Navigate to="/" replace />}
+        />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       {!hideNav && <BottomNav totalCount={totalCount} />}
@@ -118,29 +145,25 @@ function AppContent({ user }) {
 export default function App() {
   const [user, setUser] = useState(() => {
     initTelegramApp();
-    return getTelegramUser({ allowGuestFallback: true }) || {
-      id: null,
-      first_name: 'Test Foydalanuvchi',
-      last_name: '',
-      username: 'guest_preview',
-      language_code: 'uz',
-      photo_url: '',
-      isGuest: true,
-    };
+    return getTelegramUser({ allowGuestFallback: true });
   });
 
   useEffect(() => {
-  initTelegramApp();
-  const current = getTelegramUser({ allowGuestFallback: true });
-  if (current) setUser(current);
+    const tg = initTelegramApp();
+    const syncUser = () => {
+      const next = getTelegramUser({ allowGuestFallback: true });
+      if (next) setUser(next);
+    };
 
-  const unsubscribe = subscribeTelegramUser((updatedUser) => {
-    if (updatedUser) setUser(updatedUser);
-  });
+    syncUser();
+    const timer = window.setTimeout(syncUser, 300);
 
-  return unsubscribe;
-}, []);
-
+    tg?.onEvent?.('viewportChanged', syncUser);
+    return () => {
+      window.clearTimeout(timer);
+      tg?.offEvent?.('viewportChanged', syncUser);
+    };
+  }, []);
 
   return (
     <AppErrorBoundary>
