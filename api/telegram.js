@@ -11,7 +11,16 @@ export default async function handler(req, res) {
     });
   }
 
-  const { chatId, text } = req.body || {};
+  let body = req.body || {};
+  if (typeof body === 'string') {
+    try {
+      body = JSON.parse(body);
+    } catch {
+      return res.status(400).json({ ok: false, error: 'Noto‘g‘ri JSON so‘rov.' });
+    }
+  }
+
+  const { chatId, text } = body;
   if (!chatId || !text) {
     return res.status(400).json({
       ok: false,

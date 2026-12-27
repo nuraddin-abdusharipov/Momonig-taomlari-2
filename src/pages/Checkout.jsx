@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { doc, runTransaction, setDoc, serverTimestamp } from 'firebase/firestore';
 import { MapPin, Navigation, Clock } from 'lucide-react';
 import { db } from '../utils/firebase';
-import { SHOP_LAT, SHOP_LNG, calculateDistanceKm } from '../utils/distance';
+import { SHOP_LAT, SHOP_LNG, calculateDistanceKm, getDrivingRoute } from '../utils/distance';
 import { sendTelegramMessage, ADMIN_ID } from '../utils/telegram';
 import MapPicker from '../components/MapPicker';
 
@@ -14,10 +14,57 @@ export default function Checkout({ cart = [], user, clearCart }) {
   const [phone, setPhone] = useState('+998');
   const [comment, setComment] = useState('');
   const [coords, setCoords] = useState(null);
+  const [routeInfo, setRouteInfo] = useState(null);
+  const [routeLoading, setRouteLoading] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const total = cart.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0), 0);
-  const distanceKm = coords ? calculateDistanceKm(SHOP_LAT, SHOP_LNG, coords.lat, coords.lng) : null;
+  const activeRoute = coords ? routeInfo : null;
+  const distanceKm = activeRoute?.distanceKm ?? null;
+  const isRouteLoading = Boolean(coords && routeLoading);
+
+  useEffect(() => {
+    if (!coords) return undefined;
+
+    const controller = new AbortController();
+    let cancelled = false;
+
+    const loadRoute = async () => {
+      try {
+        const result = await getDrivingRoute(
+          SHOP_LAT,
+          SHOP_LNG,
+          coords.lat,
+          coords.lng,
+          controller.signal,
+        );
+        if (!cancelled) {
+          setRouteInfo(result);
+        }
+      } catch (err) {
+        if (err?.name === 'AbortError' || cancelled) return;
+        console.warn('OSRM marshrut xatosi, zaxira hisob ishlatildi:', err);
+        setRouteInfo({
+          distanceKm: calculateDistanceKm(SHOP_LAT, SHOP_LNG, coords.lat, coords.lng),
+          durationMin: null,
+          routeCoords: [],
+          isRoad: false,
+        });
+      } finally {
+        if (!cancelled) setRouteLoading(false);
+      }
+    };
+
+    Promise.resolve().then(() => {
+      if (!cancelled) setRouteLoading(true);
+    });
+    loadRoute();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [coords]);
 
   const locateMe = () => {
     if (!navigator.geolocation) return window.alert('Brauzer geolokatsiyani qo‘llab-quvvatlamaydi.');
@@ -40,6 +87,9 @@ export default function Checkout({ cart = [], user, clearCart }) {
     }
     if (type === 'delivery' && !coords) {
       return window.alert('Yetkazib berish uchun xaritadan manzilni belgilang.');
+    }
+    if (type === 'delivery' && isRouteLoading) {
+      return window.alert('Mashina yo‘li masofasi hisoblanmoqda, biroz kuting.');
     }
     if (cart.some((item) => !Number.isFinite(Number(item.price)) || Number(item.price) <= 0 || Number(item.qty) <= 0)) {
       return window.alert('Savatchada narxi yoki miqdori noto‘g‘ri taom bor. Menyudan qayta tanlang.');
@@ -159,10 +209,23 @@ export default function Checkout({ cart = [], user, clearCart }) {
             <button type="button" className="btn-outline" onClick={locateMe}>
               <Navigation size={16} /> Turgan joyimni belgilash
             </button>
-            <MapPicker coords={coords} setCoords={setCoords} />
+            <MapPicker
+              coords={coords}
+              setCoords={setCoords}
+              routeCoords={activeRoute?.routeCoords || []}
+            />
             {coords && (
               <p className="distance-info">
-                <MapPin size={15} /> Choyxonadan masofa: <strong>{distanceKm} km</strong>
+                <MapPin size={15} />{' '}
+                {isRouteLoading ? (
+                  <span>Mashina yo‘li bo‘yicha masofa hisoblanmoqda...</span>
+                ) : activeRoute ? (
+                  <span>
+                    {activeRoute.isRoad ? 'Mashina yo‘li bo‘yicha:' : 'Taxminiy masofa:'}{' '}
+                    <strong>{distanceKm} km</strong>
+                    {activeRoute.durationMin ? ` (~${activeRoute.durationMin} min)` : ''}
+                  </span>
+                ) : null}
               </p>
             )}
             <p className="delivery-warning">Yetkazib berish narxi taksi bilan alohida kelishiladi.</p>

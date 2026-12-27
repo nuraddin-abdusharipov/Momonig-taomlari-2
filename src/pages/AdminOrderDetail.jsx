@@ -28,6 +28,7 @@ export default function AdminOrderDetail() {
   const [loading, setLoading] = useState(Boolean(db && orderId));
   const [updating, setUpdating] = useState(false);
   const [error, setError] = useState(db ? '' : 'Firebase ulanmagan.');
+  const [tgNotice, setTgNotice] = useState('');
 
   useEffect(() => {
     if (!orderId || !db) return undefined;
@@ -96,6 +97,7 @@ export default function AdminOrderDetail() {
     if (!nextStatus || updating || !docId || !db) return;
     setUpdating(true);
     setError('');
+    setTgNotice('');
     try {
       await updateDoc(doc(db, 'orders', docId), { status: nextStatus });
       if (order?.userId) {
@@ -105,7 +107,14 @@ export default function AdminOrderDetail() {
         );
         if (!res.ok) {
           console.warn('Telegram status xabari yuborilmadi:', res);
+          setTgNotice(
+            res.skipped
+              ? 'Status yangilandi, lekin Telegram API ulanmagan (VITE_TELEGRAM_API_URL tekshiring).'
+              : `Status yangilandi, lekin Telegram xabari bormadi: ${res.error || 'noma’lum xato'}`,
+          );
         }
+      } else {
+        setTgNotice('Status yangilandi, lekin buyurtmada mijoz Telegram ID (userId) yo‘q.');
       }
     } catch (updateError) {
       console.error('Status yangilash xatosi:', updateError);
@@ -292,6 +301,7 @@ export default function AdminOrderDetail() {
         </div>
 
         {error && <div className="od-error-box">{error}</div>}
+        {tgNotice && <div className="info-box">{tgNotice}</div>}
 
         {nextStatus ? (
           <button
