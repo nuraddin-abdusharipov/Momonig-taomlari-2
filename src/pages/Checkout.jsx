@@ -4,7 +4,7 @@ import { doc, runTransaction, setDoc, serverTimestamp } from 'firebase/firestore
 import { MapPin, Navigation, Clock } from 'lucide-react';
 import { db } from '../utils/firebase';
 import { SHOP_LAT, SHOP_LNG, calculateDistanceKm } from '../utils/distance';
-import { sendTelegramMessage } from '../utils/telegram';
+import { sendTelegramMessage, ADMIN_ID } from '../utils/telegram';
 import MapPicker from '../components/MapPicker';
 
 export default function Checkout({ cart = [], user, clearCart }) {
@@ -93,7 +93,24 @@ export default function Checkout({ cart = [], user, clearCart }) {
         `${lines}\n\n` +
         `💰 Jami: <b>${total.toLocaleString()} so‘m</b>`;
 
-      await sendTelegramMessage(user.id, message);
+      const tgRes = await sendTelegramMessage(user.id, message);
+      if (!tgRes.ok) {
+        console.warn('Mijozga Telegram xabari yuborilmadi:', tgRes);
+      }
+
+      if (ADMIN_ID && String(ADMIN_ID) !== String(user.id)) {
+        const adminMessage =
+          `🆕 <b>Yangi buyurtma!</b>\n\n` +
+          `🆔 Buyurtma ID: <b>${orderId}</b>\n` +
+          `👤 Mijoz: ${name.trim()} (${phone.trim()})\n` +
+          `📦 Turi: ${type === 'delivery' ? 'Yetkazib berish' : 'Olib ketish'}\n\n` +
+          `${lines}\n\n` +
+          `💰 Jami: <b>${total.toLocaleString()} so‘m</b>`;
+        const adminRes = await sendTelegramMessage(ADMIN_ID, adminMessage);
+        if (!adminRes.ok) {
+          console.warn('Adminga Telegram xabari yuborilmadi:', adminRes);
+        }
+      }
       clearCart?.();
       navigate(`/orders/${encodeURIComponent(orderId)}`, { replace: true });
     } catch (error) {

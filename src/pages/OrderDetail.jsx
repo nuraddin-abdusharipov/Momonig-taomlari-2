@@ -1,8 +1,21 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { collection, doc, getDocs, onSnapshot, query, where } from 'firebase/firestore';
-import { ArrowLeft } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  MapPin,
+  MessageSquare,
+  Package,
+  Phone,
+  ShoppingBag,
+  Truck,
+  User,
+  UtensilsCrossed,
+  AlertCircle,
+} from 'lucide-react';
 import { db } from '../utils/firebase';
+import { STATUS_FLOW } from '../data/menuData';
 
 export default function OrderDetail({ user }) {
   const { orderId } = useParams();
@@ -74,47 +87,166 @@ export default function OrderDetail({ user }) {
     };
   }, [orderId, user?.id]);
 
-  if (loading) return <div className="page">Yuklanmoqda...</div>;
-  if (error || !order) {
+  if (loading) {
     return (
-      <div className="page">
-        <button className="btn-back" onClick={() => navigate('/my-orders')}>
+      <div className="page fade-in">
+        <button type="button" className="btn-back" onClick={() => navigate('/my-orders')}>
           <ArrowLeft size={18} /> Orqaga
         </button>
-        <p>{error || 'Buyurtma topilmadi.'}</p>
+        <div className="od-skeleton" />
+        <div className="od-skeleton" style={{ height: 150 }} />
+        <div className="od-skeleton" style={{ height: 170 }} />
       </div>
     );
   }
 
+  if (error || !order) {
+    return (
+      <div className="page fade-in">
+        <button type="button" className="btn-back" onClick={() => navigate('/my-orders')}>
+          <ArrowLeft size={18} /> Orqaga
+        </button>
+        <div className="od-empty-card">
+          <AlertCircle size={36} color="#F28C28" />
+          <p>{error || 'Buyurtma topilmadi.'}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const isDelivery = order.type === 'delivery';
+  const flow = STATUS_FLOW[order.type] || STATUS_FLOW.pickup;
+  const currentIndex = flow.indexOf(order.status || 'Yangi');
+  const statusClass = String(order.status || 'Yangi').replace(/\s+/g, '-');
+
   return (
     <div className="page fade-in">
-      <button className="btn-back" onClick={() => navigate('/my-orders')}>
+      <button type="button" className="btn-back" onClick={() => navigate('/my-orders')}>
         <ArrowLeft size={18} /> Orqaga
       </button>
-      <div className="detail-card">
-        <div className="order-card-top">
-          <h2>#{order.orderId}</h2>
-          <span className={`status-badge status-${String(order.status || 'Yangi').replace(/\s+/g, '-')}`}>
-            {order.status || 'Yangi'}
-          </span>
-        </div>
-        <p><strong>Turi:</strong> {order.type === 'delivery' ? 'Yetkazib berish' : 'Olib ketish'}</p>
-        <p><strong>Mijoz:</strong> {order.customerName || '—'}</p>
-        <p><strong>Telefon:</strong> {order.phone || '—'}</p>
-        {order.comment && <p><strong>Izoh:</strong> {order.comment}</p>}
-        {order.distanceKm != null && <p><strong>Masofa:</strong> {order.distanceKm} km</p>}
-        <hr />
-        <h4>Taomlar:</h4>
-        {order.items?.map((item, index) => (
-          <div key={item.id ?? index} className="summary-row">
-            <span>{item.name} x{item.qty}</span>
-            <span>{(Number(item.price || 0) * Number(item.qty || 0)).toLocaleString()} so‘m</span>
+
+      <div className="od-stack">
+        {/* Hero karta + Status progress */}
+        <div className="od-card od-hero slide-up">
+          <div className="od-hero-top">
+            <div>
+              <span className="od-label">Buyurtma raqami</span>
+              <h2 className="od-title">#{order.orderId}</h2>
+            </div>
+            <span className={`status-badge status-${statusClass}`}>
+              {order.status || 'Yangi'}
+            </span>
           </div>
-        ))}
-        <hr />
-        <div className="summary-row">
-          <strong>Jami:</strong>
-          <strong>{Number(order.total || 0).toLocaleString()} so‘m</strong>
+
+          <div className="od-chips">
+            <span className="od-chip">
+              {isDelivery ? <Truck size={14} /> : <ShoppingBag size={14} />}
+              {isDelivery ? 'Yetkazib berish' : 'Olib ketish'}
+            </span>
+            {order.distanceKm != null && (
+              <span className="od-chip">
+                <MapPin size={14} />
+                {order.distanceKm} km
+              </span>
+            )}
+            <span className="od-chip">
+              <Package size={14} />
+              {order.items?.length || 0} xil taom
+            </span>
+          </div>
+
+          <div className="od-stepper">
+            {flow.map((step, index) => {
+              const isDone = currentIndex > index;
+              const isCurrent = currentIndex === index;
+              return (
+                <div
+                  key={step}
+                  className={`od-step ${isDone ? 'done' : ''} ${isCurrent ? 'current' : ''}`}
+                >
+                  {index > 0 && <div className="od-step-line" />}
+                  <div className="od-step-dot">
+                    {isDone ? <Check size={13} strokeWidth={3} /> : index + 1}
+                  </div>
+                  <span className="od-step-label">{step}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Mijoz ma'lumotlari */}
+        <div className="od-card slide-up">
+          <div className="od-section-title">
+            <User size={16} />
+            <span>Mijoz ma’lumotlari</span>
+          </div>
+          <div className="od-info-list">
+            <div className="od-info-row">
+              <div className="od-info-icon"><User size={15} /></div>
+              <div className="od-info-content">
+                <small>Ism va familiya</small>
+                <strong>{order.customerName || '—'}</strong>
+              </div>
+            </div>
+
+            <div className="od-info-row">
+              <div className="od-info-icon"><Phone size={15} /></div>
+              <div className="od-info-content">
+                <small>Telefon raqam</small>
+                {order.phone ? (
+                  <a href={`tel:${order.phone}`} className="od-phone-link">{order.phone}</a>
+                ) : (
+                  <strong>—</strong>
+                )}
+              </div>
+            </div>
+
+            {order.comment && (
+              <div className="od-info-row">
+                <div className="od-info-icon"><MessageSquare size={15} /></div>
+                <div className="od-info-content">
+                  <small>Qo‘shimcha izoh</small>
+                  <strong>{order.comment}</strong>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Taomlar cheki */}
+        <div className="od-card slide-up">
+          <div className="od-section-title">
+            <UtensilsCrossed size={16} />
+            <span>Buyurtma tarkibi</span>
+          </div>
+
+          <div className="od-items-list">
+            {order.items?.map((item, index) => (
+              <div key={item.id ?? index} className="od-item-row">
+                {item.image && (
+                  <img src={item.image} alt={item.name} className="od-item-thumb" />
+                )}
+                <div className="od-item-meta">
+                  <div className="od-item-name">{item.name}</div>
+                  <div className="od-item-sub">
+                    <span className="od-qty-pill">x{item.qty}</span>
+                    <span>{Number(item.price || 0).toLocaleString()} so‘m</span>
+                  </div>
+                </div>
+                <div className="od-item-price">
+                  {(Number(item.price || 0) * Number(item.qty || 0)).toLocaleString()} so‘m
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <hr className="od-divider" />
+
+          <div className="od-total-row">
+            <span>Umumiy summa</span>
+            <strong>{Number(order.total || 0).toLocaleString()} so‘m</strong>
+          </div>
         </div>
       </div>
     </div>

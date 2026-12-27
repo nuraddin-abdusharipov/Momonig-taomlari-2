@@ -1,7 +1,21 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { collection, doc, getDocs, onSnapshot, query, updateDoc, where } from 'firebase/firestore';
-import { ArrowLeft } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Check,
+  CheckCircle2,
+  ExternalLink,
+  MapPin,
+  MessageSquare,
+  Package,
+  Phone,
+  ShoppingBag,
+  Truck,
+  User,
+  UtensilsCrossed,
+} from 'lucide-react';
 import { db } from '../utils/firebase';
 import { STATUS_FLOW } from '../data/menuData';
 import { sendTelegramMessage } from '../utils/telegram';
@@ -75,7 +89,7 @@ export default function AdminOrderDetail() {
   }, [orderId]);
 
   const flow = STATUS_FLOW[order?.type] || STATUS_FLOW.pickup;
-  const currentIndex = flow.indexOf(order?.status);
+  const currentIndex = flow.indexOf(order?.status || 'Yangi');
   const nextStatus = currentIndex >= 0 && currentIndex < flow.length - 1 ? flow[currentIndex + 1] : null;
 
   const handleNextStatus = async () => {
@@ -85,10 +99,13 @@ export default function AdminOrderDetail() {
     try {
       await updateDoc(doc(db, 'orders', docId), { status: nextStatus });
       if (order?.userId) {
-        await sendTelegramMessage(
+        const res = await sendTelegramMessage(
           order.userId,
           `🔔 Buyurtma <b>#${order.orderId || docId}</b> holati yangilandi:\n\n📌 Yangi status: <b>${nextStatus}</b>`,
         );
+        if (!res.ok) {
+          console.warn('Telegram status xabari yuborilmadi:', res);
+        }
       }
     } catch (updateError) {
       console.error('Status yangilash xatosi:', updateError);
@@ -98,65 +115,198 @@ export default function AdminOrderDetail() {
     }
   };
 
-  if (loading) return <div className="page">Yuklanmoqda...</div>;
-  if (!order) {
+  if (loading) {
     return (
-      <div className="page">
-        <button className="btn-back" onClick={() => navigate('/admin')}>
+      <div className="page fade-in">
+        <button type="button" className="btn-back" onClick={() => navigate('/admin')}>
           <ArrowLeft size={18} /> Admin panelga
         </button>
-        <p>{error || 'Buyurtma topilmadi.'}</p>
+        <div className="od-skeleton" />
+        <div className="od-skeleton" style={{ height: 150 }} />
+        <div className="od-skeleton" style={{ height: 170 }} />
       </div>
     );
   }
 
+  if (!order) {
+    return (
+      <div className="page fade-in">
+        <button type="button" className="btn-back" onClick={() => navigate('/admin')}>
+          <ArrowLeft size={18} /> Admin panelga
+        </button>
+        <div className="od-empty-card">
+          <AlertCircle size={36} color="#F28C28" />
+          <p>{error || 'Buyurtma topilmadi.'}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const isDelivery = order.type === 'delivery';
+  const statusClass = String(order.status || 'Yangi').replace(/\s+/g, '-');
+
   return (
     <div className="page fade-in">
-      <button className="btn-back" onClick={() => navigate('/admin')}>
+      <button type="button" className="btn-back" onClick={() => navigate('/admin')}>
         <ArrowLeft size={18} /> Admin panelga
       </button>
-      <div className="detail-card">
-        <div className="order-card-top">
-          <h2>#{order.orderId || docId}</h2>
-          <span className={`status-badge status-${String(order.status || 'Yangi').replace(/\s+/g, '-')}`}>
-            {order.status || 'Yangi'}
-          </span>
+
+      <div className="od-stack">
+        {/* Hero karta + Status progress */}
+        <div className="od-card od-hero slide-up">
+          <div className="od-hero-top">
+            <div>
+              <span className="od-label">Admin • Buyurtma</span>
+              <h2 className="od-title">#{order.orderId || docId}</h2>
+            </div>
+            <span className={`status-badge status-${statusClass}`}>
+              {order.status || 'Yangi'}
+            </span>
+          </div>
+
+          <div className="od-chips">
+            <span className="od-chip">
+              {isDelivery ? <Truck size={14} /> : <ShoppingBag size={14} />}
+              {isDelivery ? 'Yetkazib berish' : 'Olib ketish'}
+            </span>
+            {order.distanceKm != null && (
+              <span className="od-chip">
+                <MapPin size={14} />
+                {order.distanceKm} km
+              </span>
+            )}
+            <span className="od-chip">
+              <Package size={14} />
+              {order.items?.length || 0} xil taom
+            </span>
+          </div>
+
+          <div className="od-stepper">
+            {flow.map((step, index) => {
+              const isDone = currentIndex > index;
+              const isCurrent = currentIndex === index;
+              return (
+                <div
+                  key={step}
+                  className={`od-step ${isDone ? 'done' : ''} ${isCurrent ? 'current' : ''}`}
+                >
+                  {index > 0 && <div className="od-step-line" />}
+                  <div className="od-step-dot">
+                    {isDone ? <Check size={13} strokeWidth={3} /> : index + 1}
+                  </div>
+                  <span className="od-step-label">{step}</span>
+                </div>
+              );
+            })}
+          </div>
         </div>
-        <p><strong>Turi:</strong> {order.type === 'delivery' ? 'Yetkazib berish' : 'Olib ketish'}</p>
-        <p><strong>Mijoz:</strong> {order.customerName || '—'}</p>
-        <p><strong>Telefon:</strong> {order.phone || '—'}</p>
-        {order.comment && <p><strong>Izoh:</strong> {order.comment}</p>}
-        {order.location && (
-          <p>
-            <strong>Xarita:</strong>{' '}
+
+        {/* Mijoz ma'lumotlari */}
+        <div className="od-card slide-up">
+          <div className="od-section-title">
+            <User size={16} />
+            <span>Mijoz ma’lumotlari</span>
+          </div>
+          <div className="od-info-list">
+            <div className="od-info-row">
+              <div className="od-info-icon"><User size={15} /></div>
+              <div className="od-info-content">
+                <small>Ism va familiya</small>
+                <strong>
+                  {order.customerName || '—'}
+                  {order.username ? ` (@${order.username})` : ''}
+                </strong>
+              </div>
+            </div>
+
+            <div className="od-info-row">
+              <div className="od-info-icon"><Phone size={15} /></div>
+              <div className="od-info-content">
+                <small>Telefon raqam</small>
+                {order.phone ? (
+                  <a href={`tel:${order.phone}`} className="od-phone-link">{order.phone}</a>
+                ) : (
+                  <strong>—</strong>
+                )}
+              </div>
+            </div>
+
+            {order.comment && (
+              <div className="od-info-row">
+                <div className="od-info-icon"><MessageSquare size={15} /></div>
+                <div className="od-info-content">
+                  <small>Qo‘shimcha izoh</small>
+                  <strong>{order.comment}</strong>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {order.location && (
             <a
+              className="od-map-btn"
               href={`https://www.openstreetmap.org/?mlat=${order.location.lat}&mlon=${order.location.lng}#map=16/${order.location.lat}/${order.location.lng}`}
               target="_blank"
               rel="noreferrer"
             >
-              Manzilni xaritada ochish ({order.distanceKm} km)
+              <MapPin size={16} />
+              <span>Manzilni xaritada ochish ({order.distanceKm} km)</span>
+              <ExternalLink size={14} />
             </a>
-          </p>
-        )}
-        <hr />
-        {order.items?.map((item, index) => (
-          <div key={item.id ?? index} className="summary-row">
-            <span>{item.name} x{item.qty}</span>
-            <span>{(Number(item.price || 0) * Number(item.qty || 0)).toLocaleString()} so‘m</span>
-          </div>
-        ))}
-        <hr />
-        <div className="summary-row">
-          <strong>Jami:</strong>
-          <strong>{Number(order.total || 0).toLocaleString()} so‘m</strong>
+          )}
         </div>
-        {error && <p className="error-text">{error}</p>}
+
+        {/* Taomlar cheki */}
+        <div className="od-card slide-up">
+          <div className="od-section-title">
+            <UtensilsCrossed size={16} />
+            <span>Buyurtma tarkibi</span>
+          </div>
+
+          <div className="od-items-list">
+            {order.items?.map((item, index) => (
+              <div key={item.id ?? index} className="od-item-row">
+                {item.image && (
+                  <img src={item.image} alt={item.name} className="od-item-thumb" />
+                )}
+                <div className="od-item-meta">
+                  <div className="od-item-name">{item.name}</div>
+                  <div className="od-item-sub">
+                    <span className="od-qty-pill">x{item.qty}</span>
+                    <span>{Number(item.price || 0).toLocaleString()} so‘m</span>
+                  </div>
+                </div>
+                <div className="od-item-price">
+                  {(Number(item.price || 0) * Number(item.qty || 0)).toLocaleString()} so‘m
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <hr className="od-divider" />
+
+          <div className="od-total-row">
+            <span>Umumiy summa</span>
+            <strong>{Number(order.total || 0).toLocaleString()} so‘m</strong>
+          </div>
+        </div>
+
+        {error && <div className="od-error-box">{error}</div>}
+
         {nextStatus ? (
-          <button className="btn-primary status-next-btn" disabled={updating} onClick={handleNextStatus}>
+          <button
+            type="button"
+            className="btn-primary od-next-btn"
+            disabled={updating}
+            onClick={handleNextStatus}
+          >
             {updating ? 'Yangilanmoqda...' : `Keyingi status: “${nextStatus}” →`}
           </button>
         ) : (
-          <div className="finished-banner">Buyurtma yakunlangan yoki status noto‘g‘ri.</div>
+          <div className="od-finished">
+            <CheckCircle2 size={18} />
+            <span>Buyurtma yakunlangan</span>
+          </div>
         )}
       </div>
     </div>
