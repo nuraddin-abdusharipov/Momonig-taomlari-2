@@ -126,7 +126,26 @@ export default function AdminOrderDetail() {
           (lines ? `\n\n${lines}` : '') +
           `\n\n💰 Jami: <b>${Number(order.total || 0).toLocaleString()} so‘m</b>`;
 
-        const res = await sendTelegramMessage(order.userId, statusMessage);
+        const targetOrderId = order.orderId || docId;
+        const shouldAttachButton =
+          nextStatus === 'Yetkazilyapti' || nextStatus === 'Olib ketish mumkin';
+        const orderUrl = `${window.location.origin}/orders/${encodeURIComponent(targetOrderId)}`;
+        const extra = shouldAttachButton
+          ? {
+              reply_markup: {
+                inline_keyboard: [
+                  [
+                    {
+                      text: '📦 Buyurtmani ko‘rish / Oldim',
+                      web_app: { url: orderUrl },
+                    },
+                  ],
+                ],
+              },
+            }
+          : {};
+
+        const res = await sendTelegramMessage(order.userId, statusMessage, extra);
         if (!res.ok) {
           console.warn('Telegram status xabari yuborilmadi:', res);
           setTgNotice(

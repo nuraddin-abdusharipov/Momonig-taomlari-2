@@ -30,7 +30,7 @@ export async function handler(event) {
     };
   }
 
-  const { chatId, text } = payload;
+  const { chatId, text, reply_markup: replyMarkup } = payload;
   if (!chatId || !text) {
     return {
       statusCode: 400,
@@ -40,14 +40,19 @@ export async function handler(event) {
   }
 
   try {
+    const tgBody = {
+      chat_id: String(chatId),
+      text: String(text),
+      parse_mode: 'HTML',
+    };
+    if (replyMarkup && typeof replyMarkup === 'object') {
+      tgBody.reply_markup = replyMarkup;
+    }
+
     const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: String(chatId),
-        text: String(text),
-        parse_mode: 'HTML',
-      }),
+      body: JSON.stringify(tgBody),
     });
 
     const data = await response.json().catch(() => ({}));

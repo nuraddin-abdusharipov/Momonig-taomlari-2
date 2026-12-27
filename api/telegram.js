@@ -20,7 +20,7 @@ export default async function handler(req, res) {
     }
   }
 
-  const { chatId, text } = body;
+  const { chatId, text, reply_markup: replyMarkup } = body;
   if (!chatId || !text) {
     return res.status(400).json({
       ok: false,
@@ -29,14 +29,19 @@ export default async function handler(req, res) {
   }
 
   try {
+    const payload = {
+      chat_id: String(chatId),
+      text: String(text),
+      parse_mode: 'HTML',
+    };
+    if (replyMarkup && typeof replyMarkup === 'object') {
+      payload.reply_markup = replyMarkup;
+    }
+
     const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: String(chatId),
-        text: String(text),
-        parse_mode: 'HTML',
-      }),
+      body: JSON.stringify(payload),
     });
 
     const data = await response.json().catch(() => ({}));
