@@ -3,6 +3,8 @@ const getWebApp = () =>
 
 export const ADMIN_ID = String(import.meta.env.VITE_ADMIN_ID || '').trim();
 
+const USER_CACHE_KEY = 'momoning_tg_user_v1';
+
 const GUEST_USER = {
   id: null,
   first_name: 'Test Foydalanuvchi',
@@ -13,13 +15,31 @@ const GUEST_USER = {
   isGuest: true,
 };
 
+function isTelegramContext() {
+  const tg = getWebApp();
+  if (!tg) return false;
+  return Boolean(
+    tg.initData ||
+      tg.initDataUnsafe?.user?.id != null ||
+      tg.platform && tg.platform !== 'unknown',
+  );
+}
+
+function safeDecode(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 function parseUserFromString(raw) {
   if (!raw || typeof raw !== 'string') return null;
 
   const sources = [raw];
   try {
-    const hash = raw.startsWith('#') || raw.startsWith('?') ? raw.slice(1) : raw;
-    const params = new URLSearchParams(hash);
+    const normalized = raw.startsWith('#') || raw.startsWith('?') ? raw.slice(1) : raw;
+    const params = new URLSearchParams(normalized);
     const userParam = params.get('user');
     const nestedData = params.get('tgWebAppData');
 
@@ -50,11 +70,27 @@ function parseUserFromString(raw) {
   return null;
 }
 
-function safeDecode(value) {
+function readCachedTelegramUser() {
+  if (typeof window === 'undefined' || !isTelegramContext()) return null;
   try {
-    return decodeURIComponent(value);
+    const raw = window.sessionStorage?.getItem(USER_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.id != null && parsed.isGuest === false) {
+      return parsed;
+    }
+    return null;
   } catch {
-    return value;
+    return null;
+  }
+}
+
+function writeCachedTelegramUser(user) {
+  if (typeof window === 'undefined' || !user || user.isGuest || user.id == null) return;
+  try {
+    window.sessionStorage?.setItem(USER_CACHE_KEY, JSON.stringify(user));
+  } catch {
+    // ignore
   }
 }
 
@@ -84,7 +120,7 @@ export function getTelegramUser({ allowGuestFallback = true } = {}) {
 
   if (parsedUser && parsedUser.id != null) {
     const numId = Number(parsedUser.id);
-    return {
+    const user = {
       id: Number.isFinite(numId) ? numId : String(parsedUser.id),
       first_name: String(parsedUser.first_name || '').trim(),
       last_name: String(parsedUser.last_name || '').trim(),
@@ -93,6 +129,13 @@ export function getTelegramUser({ allowGuestFallback = true } = {}) {
       photo_url: String(parsedUser.photo_url || '').trim(),
       isGuest: false,
     };
+    writeCachedTelegramUser(user);
+    return user;
+  }
+
+  const cachedUser = readCachedTelegramUser();
+  if (cachedUser) {
+    return cachedUser;
   }
 
   return allowGuestFallback ? { ...GUEST_USER } : null;
