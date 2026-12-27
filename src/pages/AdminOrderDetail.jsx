@@ -91,7 +91,9 @@ export default function AdminOrderDetail() {
 
   const flow = STATUS_FLOW[order?.type] || STATUS_FLOW.pickup;
   const currentIndex = flow.indexOf(order?.status || 'Yangi');
-  const nextStatus = currentIndex >= 0 && currentIndex < flow.length - 1 ? flow[currentIndex + 1] : null;
+  const rawNextStatus = currentIndex >= 0 && currentIndex < flow.length - 1 ? flow[currentIndex + 1] : null;
+  const nextStatus = rawNextStatus && rawNextStatus !== 'Tugatilgan' ? rawNextStatus : null;
+  const waitingForCustomer = rawNextStatus === 'Tugatilgan';
 
   const handleNextStatus = async () => {
     if (!nextStatus || updating || !docId || !db) return;
@@ -101,10 +103,30 @@ export default function AdminOrderDetail() {
     try {
       await updateDoc(doc(db, 'orders', docId), { status: nextStatus });
       if (order?.userId) {
-        const res = await sendTelegramMessage(
-          order.userId,
-          `🔔 Buyurtma <b>#${order.orderId || docId}</b> holati yangilandi:\n\n📌 Yangi status: <b>${nextStatus}</b>`,
-        );
+        const statusNotes = {
+          Tayyorlanmoqda: 'Oshpazlarimiz buyurtmangizni tayyorlashni boshlashdi!',
+          Yetkazilyapti: 'Buyurtmangiz kuryer orqali yo‘lga chiqdi!',
+          'Olib ketish mumkin': 'Buyurtmangiz tayyor! Choyxonadan olib ketishingiz mumkin.',
+          Tugatilgan: 'Buyurtmangiz muvaffaqiyatli yakunlandi. Yoqimli ishtaha! 😊',
+        };
+        const statusNote = statusNotes[nextStatus] || `Buyurtmangiz holati yangilandi: ${nextStatus}`;
+        const lines = (order.items || [])
+          .map(
+            (item) =>
+              `• ${item.name} x${item.qty} — ${(Number(item.price || 0) * Number(item.qty || 0)).toLocaleString()} so‘m`,
+          )
+          .join('\n');
+
+        const statusMessage =
+          `🔔 <b>Buyurtmangiz holati yangilandi!</b>\n` +
+          `${statusNote}\n\n` +
+          `🆔 Buyurtma ID: <b>${order.orderId || docId}</b>\n` +
+          `📦 Turi: ${order.type === 'delivery' ? 'Yetkazib berish' : 'Olib ketish'}\n` +
+          `📌 Status: <b>${nextStatus}</b>` +
+          (lines ? `\n\n${lines}` : '') +
+          `\n\n💰 Jami: <b>${Number(order.total || 0).toLocaleString()} so‘m</b>`;
+
+        const res = await sendTelegramMessage(order.userId, statusMessage);
         if (!res.ok) {
           console.warn('Telegram status xabari yuborilmadi:', res);
           setTgNotice(
@@ -312,6 +334,10 @@ export default function AdminOrderDetail() {
           >
             {updating ? 'Yangilanmoqda...' : `Keyingi status: “${nextStatus}” →`}
           </button>
+        ) : waitingForCustomer ? (
+          <div className="info-box" style={{ justifyContent: 'center', fontWeight: 600 }}>
+            ⏳ Mijoz “Buyurtmani oldim” tugmasini bosishini kuting...
+          </div>
         ) : (
           <div className="od-finished">
             <CheckCircle2 size={18} />

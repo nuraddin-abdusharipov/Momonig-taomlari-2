@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { collection, doc, getDocs, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, doc, getDocs, onSnapshot, query, updateDoc, where } from 'firebase/firestore';
 import {
+  AlertCircle,
   ArrowLeft,
   Check,
+  CheckCircle2,
   MapPin,
   MessageSquare,
   Package,
@@ -12,16 +14,18 @@ import {
   Truck,
   User,
   UtensilsCrossed,
-  AlertCircle,
 } from 'lucide-react';
 import { db } from '../utils/firebase';
 import { STATUS_FLOW } from '../data/menuData';
+import { ADMIN_ID, sendTelegramMessage } from '../utils/telegram';
 
 export default function OrderDetail({ user }) {
   const { orderId } = useParams();
   const navigate = useNavigate();
   const [order, setOrder] = useState(null);
+  const [docId, setDocId] = useState('');
   const [loading, setLoading] = useState(Boolean(db && orderId));
+  const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState(db ? '' : 'Firebase ulanmagan.');
 
   useEffect(() => {
@@ -30,11 +34,13 @@ export default function OrderDetail({ user }) {
     let unsubscribe = () => {};
     let cancelled = false;
 
-    const applyDocData = (data) => {
+    const applyDocData = (id, data) => {
       if (user?.id && String(data.userId) !== String(user.id)) {
         setOrder(null);
+        setDocId('');
         setError('Bu buyurtmani ko‘rishga ruxsatingiz yo‘q.');
       } else {
+        setDocId(id);
         setOrder(data);
         setError('');
       }
@@ -47,7 +53,7 @@ export default function OrderDetail({ user }) {
           async (snapshot) => {
             if (cancelled) return;
             if (snapshot.exists()) {
-              applyDocData(snapshot.data());
+              applyDocData(snapshot.id, snapshot.data());
               setLoading(false);
               return;
             }
@@ -56,9 +62,11 @@ export default function OrderDetail({ user }) {
             const res = await getDocs(q);
             if (cancelled) return;
             if (!res.empty) {
-              applyDocData(res.docs[0].data());
+              const found = res.docs[0];
+              applyDocData(found.id, found.data());
             } else {
               setOrder(null);
+              setDocId('');
               setError('Buyurtma topilmadi.');
             }
             setLoading(false);
@@ -87,6 +95,52 @@ export default function OrderDetail({ user }) {
     };
   }, [orderId, user?.id]);
 
+  const handleConfirmReceived = async () => {
+    if (!docId || !db || confirming) return;
+    setConfirming(true);
+    setError('');
+    try {
+      await updateDoc(doc(db, 'orders', docId), { status: 'Tugatilgan' });
+
+      const lines = (order?.items || [])
+        .map(
+          (item) =>
+            `• ${item.name} x${item.qty} — ${(Number(item.price || 0) * Number(item.qty || 0)).toLocaleString()} so‘m`,
+        )
+        .join('\n');
+
+      const customerMsg =
+        `✅ <b>Buyurtma muvaffaqiyatli yakunlandi!</b>\n` +
+        `Xaridingiz uchun rahmat. Yoqimli ishtaha! 😊\n\n` +
+        `🆔 Buyurtma ID: <b>${order?.orderId || docId}</b>\n` +
+        `📦 Turi: ${order?.type === 'delivery' ? 'Yetkazib berish' : 'Olib ketish'}\n` +
+        `📌 Status: <b>Tugatilgan</b>` +
+        (lines ? `\n\n${lines}` : '') +
+        `\n\n💰 Jami: <b>${Number(order?.total || 0).toLocaleString()} so‘m</b>`;
+
+      if (order?.userId) {
+        const res = await sendTelegramMessage(order.userId, customerMsg);
+        if (!res.ok) console.warn('Mijozga yakuniy Telegram xabari bormadi:', res);
+      }
+
+      if (ADMIN_ID && String(ADMIN_ID) !== String(order?.userId)) {
+        const adminMsg =
+          `✅ <b>Mijoz buyurtmani oldi!</b>\n\n` +
+          `🆔 Buyurtma ID: <b>${order?.orderId || docId}</b>\n` +
+          `👤 Mijoz: ${order?.customerName || '—'} (${order?.phone || '—'})\n` +
+          `📌 Status: <b>Tugatilgan</b>\n` +
+          `💰 Jami: <b>${Number(order?.total || 0).toLocaleString()} so‘m</b>`;
+        const adminRes = await sendTelegramMessage(ADMIN_ID, adminMsg);
+        if (!adminRes.ok) console.warn('Adminga yakuniy Telegram xabari bormadi:', adminRes);
+      }
+    } catch (updateError) {
+      console.error('Buyurtmani yakunlash xatosi:', updateError);
+      setError(updateError.message || 'Buyurtmani yakunlab bo‘lmadi.');
+    } finally {
+      setConfirming(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="page fade-in">
@@ -100,7 +154,7 @@ export default function OrderDetail({ user }) {
     );
   }
 
-  if (error || !order) {
+  if (error && !order) {
     return (
       <div className="page fade-in">
         <button type="button" className="btn-back" onClick={() => navigate('/my-orders')}>
@@ -108,7 +162,21 @@ export default function OrderDetail({ user }) {
         </button>
         <div className="od-empty-card">
           <AlertCircle size={36} color="#F28C28" />
-          <p>{error || 'Buyurtma topilmadi.'}</p>
+          <p>{error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!order) {
+    return (
+      <div className="page fade-in">
+        <button type="button" className="btn-back" onClick={() => navigate('/my-orders')}>
+          <ArrowLeft size={18} /> Orqaga
+        </button>
+        <div className="od-empty-card">
+          <AlertCircle size={36} color="#F28C28" />
+          <p>Buyurtma topilmadi.</p>
         </div>
       </div>
     );
@@ -118,6 +186,9 @@ export default function OrderDetail({ user }) {
   const flow = STATUS_FLOW[order.type] || STATUS_FLOW.pickup;
   const currentIndex = flow.indexOf(order.status || 'Yangi');
   const statusClass = String(order.status || 'Yangi').replace(/\s+/g, '-');
+  const canConfirmReceived =
+    order.status === 'Yetkazilyapti' || order.status === 'Olib ketish mumkin';
+  const isFinished = order.status === 'Tugatilgan';
 
   return (
     <div className="page fade-in">
@@ -248,6 +319,35 @@ export default function OrderDetail({ user }) {
             <strong>{Number(order.total || 0).toLocaleString()} so‘m</strong>
           </div>
         </div>
+
+        {error && <div className="od-error-box">{error}</div>}
+
+        {canConfirmReceived && (
+          <button
+            type="button"
+            className="btn-primary od-next-btn"
+            disabled={confirming}
+            onClick={handleConfirmReceived}
+            style={{
+              background: 'linear-gradient(135deg, #16A34A, #15803D)',
+              boxShadow: '0 6px 16px rgba(22, 163, 74, 0.28)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+            }}
+          >
+            <CheckCircle2 size={18} />
+            <span>{confirming ? 'Tasdiqlanmoqda...' : 'Buyurtmani oldim'}</span>
+          </button>
+        )}
+
+        {isFinished && (
+          <div className="od-finished">
+            <CheckCircle2 size={18} />
+            <span>Buyurtma yakunlangan. Yoqimli ishtaha!</span>
+          </div>
+        )}
       </div>
     </div>
   );
