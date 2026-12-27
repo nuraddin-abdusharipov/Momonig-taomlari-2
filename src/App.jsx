@@ -130,9 +130,17 @@ export default function App() {
   });
 
   useEffect(() => {
-    const tgUser = getTelegramUser({ allowGuestFallback: true });
-    if (tgUser) setUser(tgUser);
-  }, []);
+  initTelegramApp();
+  const current = getTelegramUser({ allowGuestFallback: true });
+  if (current) setUser(current);
+
+  const unsubscribe = subscribeTelegramUser((updatedUser) => {
+    if (updatedUser) setUser(updatedUser);
+  });
+
+  return unsubscribe;
+}, []);
+
 
   return (
     <AppErrorBoundary>
